@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Box, Boxes, Plus, Search, ChevronRight, X, RotateCw, Move, Trash2, Copy, Undo2, Redo2, Image, Download, Upload, Check, CheckCheck, Layers2, Footprints, Grid2X2, Eye, EyeOff, Maximize, PanelLeftClose, PanelLeftOpen, Info, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Ruler, MousePointer2, CircleHelp, Pencil } from 'lucide-react';
 import Map2D, { type PlanViews } from './Map2D';
 import { floorPlanPng } from './exportPng';
@@ -6,6 +6,8 @@ import { COLORS, PRESETS, ROOM_HEIGHT, STORAGE_KEY, LEGACY_STORAGE_KEY, GRID_STE
 import { FLOOR_AREA, type RoomId } from './floorPlan';
 import { photoUrl } from './catalog';
 import type { CameraViews } from './Map3D';
+import SharedLayoutControls from './SharedLayoutControls';
+import type { SharedLayout } from './sharedLayout';
 const Map3D = lazy(() => import('./Map3D'));
 
 type History = { assets: Asset[]; past: Asset[][]; future: Asset[][] };
@@ -57,6 +59,7 @@ export default function App(){
   const setLabels=view==='2d'?setLabels2d:setLabels3d;
   const [interactionMode,setInteractionMode]=useState<'view'|'move'>('view');
   const [placedOpen,setPlacedOpen]=useState(false);
+  const [sharedOpen,setSharedOpen]=useState(false);
   const [context,setContext]=useState<{id:string|null;x:number;y:number}|null>(null);
   const [moveSpeed,setMoveSpeed]=useState(settings.moveSpeed);
   const [walls,setWalls]=useState(true);
@@ -85,6 +88,11 @@ export default function App(){
   const ghostError=ghost?placementError(ghost,assets):null;
   const moving=!!ghost&&assets.some(a=>a.id===ghost.id);
   const hasEdits=!!selected&&!!edit&&JSON.stringify(selected)!==JSON.stringify(edit);
+  const sharedLayout=useMemo<SharedLayout>(()=>({version:2,assets,gridSize,lights,bigLightColor}),[assets,gridSize,lights,bigLightColor]);
+  const applySharedLayout=useCallback((layout:SharedLayout)=>{
+    setHistory({assets:layout.assets,past:[],future:[]});setGridSize(layout.gridSize);setLights(layout.lights);setBigLightColor(layout.bigLightColor);
+    setGhost(null);setSelectedId(null);setEdit(null);setFormError('');setContext(null);
+  },[]);
 
   const commit=useCallback((next:Asset[])=>setHistory(prev=>({assets:next,past:[...prev.past,prev.assets].slice(-50),future:[]})),[]);
   const undo=useCallback(()=>{setHistory(prev=>prev.past.length?{assets:prev.past[prev.past.length-1],past:prev.past.slice(0,-1),future:[prev.assets,...prev.future]}:prev);setGhost(null);setSelectedId(null);},[]);
@@ -101,7 +109,7 @@ export default function App(){
   },[selected]);
   useEffect(()=>{if(selectedId&&!assets.some(a=>a.id===selectedId))setSelectedId(null);},[assets,selectedId]);
   useEffect(()=>{
-    if(!reference&&!help&&!placedOpen)return;
+    if(!reference&&!help&&!placedOpen&&!sharedOpen)return;
     const previous=document.activeElement as HTMLElement|null;
     const trap=(e:KeyboardEvent)=>{
       if(e.key!=='Tab')return;
@@ -113,7 +121,7 @@ export default function App(){
       else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
     };
     document.addEventListener('keydown',trap);return()=>{document.removeEventListener('keydown',trap);previous?.focus({preventScroll:true});};
-  },[reference,help,placedOpen]);
+  },[reference,help,placedOpen,sharedOpen]);
 
   const hover=useCallback((x:number,z:number)=>setGhost(prev=>{
     if(!prev)return null;const next=snapPlacement(prev,x,z,gridSize);
@@ -151,15 +159,15 @@ export default function App(){
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
       if((e.target as HTMLElement)?.closest('input,textarea,select'))return;
-      if(e.key==='Escape'){setGhost(null);setSelectedId(null);setReference(false);setHelp(false);setMobilePanel(false);setPlacedOpen(false);setContext(null);setWalking(false);return;}
-      if(reference||help||placedOpen||context)return;
+      if(e.key==='Escape'){if(sharedOpen){setSharedOpen(false);return;}setGhost(null);setSelectedId(null);setReference(false);setHelp(false);setMobilePanel(false);setPlacedOpen(false);setContext(null);setWalking(false);return;}
+      if(reference||help||placedOpen||sharedOpen||context)return;
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();}
       else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo();}
       else if(e.key.toLowerCase()==='r'){e.preventDefault();rotate();}
       else if((e.key==='Delete'||e.key==='Backspace')&&!ghost){e.preventDefault();removeSelected();}
     };
     window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);
-  },[rotate,removeSelected,ghost,undo,redo,reference,help,placedOpen,context]);
+  },[rotate,removeSelected,ghost,undo,redo,reference,help,placedOpen,sharedOpen,context]);
 
   const createCustom=(e:React.FormEvent)=>{
     e.preventDefault();
@@ -226,6 +234,7 @@ export default function App(){
             <button className="icon-button" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소" disabled={!history.past.length} onClick={undo}><Undo2 size={16}/></button><button className="icon-button" title="다시 실행 (Ctrl+Shift+Z)" aria-label="다시 실행" disabled={!history.future.length} onClick={redo}><Redo2 size={16}/></button>
             <button className="button quiet installed-toggle" onClick={()=>setPlacedOpen(true)}><Layers2 size={14}/>설치 목록 <b>{assets.length}</b></button>
             <div className="file-actions" role="group" aria-label="파일 및 도움말">
+              <SharedLayoutControls layout={sharedLayout} busy={!!ghost||hasEdits||!!context||(!!initial.error&&assets===initial.assets)} open={sharedOpen} onOpen={setSharedOpen} onLoad={applySharedLayout} onNotify={notify}/>
               <button className="icon-button" aria-label="불러오기" title="배치 불러오기" onClick={()=>fileRef.current?.click()}><Upload size={16}/></button><button className="icon-button" aria-label="배치 저장" title="배치 저장" onClick={exportLayout}><Download size={16}/></button><button className="icon-button" aria-label="도면 PNG" title="도면 PNG 저장" onClick={exportPng} disabled={exporting}><Image size={16}/></button>
               <button className="icon-button" aria-label="원본 도면" title={`원본 도면 · ${FLOOR_AREA.toFixed(1)}m² · 천장 ${ROOM_HEIGHT}cm`} onClick={()=>setReference(true)}><Ruler size={16}/></button><button className="icon-button" title="사용 안내" aria-label="사용 안내" onClick={()=>setHelp(true)}><CircleHelp size={16}/></button>
             </div>
@@ -240,7 +249,7 @@ export default function App(){
         </div>
 
         <div className="viewport">
-          {view==='2d'?<Map2D key={`${interactionMode}:${focusRoom}`} {...mapProps} navigationMemory={planMemory}/>:<Suspense fallback={<div className="canvas-fallback">실험실 공간을 준비하고 있습니다…</div>}><Map3D {...mapProps} walking={walking} moveSpeed={moveSpeed} navigationEnabled={!reference&&!help&&!mobilePanel&&!placedOpen&&!context} walls={walls} cameraReset={cameraReset} walkDirection={walkDirection} cameraMemory={cameraMemory} lights={lights} bigLightColor={bigLightColor} showModels={showModels} showBounds={showBounds}/></Suspense>}
+          {view==='2d'?<Map2D key={`${interactionMode}:${focusRoom}`} {...mapProps} navigationMemory={planMemory}/>:<Suspense fallback={<div className="canvas-fallback">실험실 공간을 준비하고 있습니다…</div>}><Map3D {...mapProps} walking={walking} moveSpeed={moveSpeed} navigationEnabled={!reference&&!help&&!mobilePanel&&!placedOpen&&!sharedOpen&&!context} walls={walls} cameraReset={cameraReset} walkDirection={walkDirection} cameraMemory={cameraMemory} lights={lights} bigLightColor={bigLightColor} showModels={showModels} showBounds={showBounds}/></Suspense>}
 
           {!ghost&&assets.length===0&&<div className="empty-map-hint"><MousePointer2 size={16}/><span>왼쪽에서 장비를 선택하거나, 나만의 블록을 만들어 보세요.</span></div>}
           <div className="view-controls"><button className={`icon-button ${grid?'active':''}`} aria-label="격자 표시" aria-pressed={grid} title="격자 표시" onClick={()=>setGrid(!grid)}><Grid2X2 size={17}/></button><button className={`icon-button ${labels?'active':''}`} aria-label="이름 표시" aria-pressed={labels} title="이름 표시" onClick={()=>setLabels(!labels)}>{labels?<Eye size={17}/>:<EyeOff size={17}/>}</button>{view==='3d'&&<><button className={`icon-button ${walls?'active':''}`} aria-label="벽 표시" aria-pressed={walls} title="벽 표시" disabled={walking} onClick={()=>setWalls(!walls)}><PanelLeftClose size={17}/></button><span/><button className="icon-button" aria-label="시점 초기화" title="시점 초기화" onClick={()=>setCameraReset(n=>n+1)}><Maximize size={17}/></button></>}</div>
@@ -287,7 +296,7 @@ export default function App(){
       </aside>
     </main>
     {message&&<div className="toast" role="status"><Info size={17}/>{message}<button aria-label="알림 닫기" onClick={()=>setMessage('')}><X size={15}/></button></div>}
-    {(reference||help)&&<div className="modal-backdrop" onClick={()=>{setReference(false);setHelp(false);}}><section className={`modal ${reference?'reference-modal':''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><h2 id="modal-title">{reference?'실험실 원본 도면':'공간 설계 사용 안내'}</h2><button className="icon-button" aria-label="닫기" autoFocus onClick={()=>{setReference(false);setHelp(false);}}><X size={20}/></button></div>{reference?<><div className="reference-tabs">{[['full_map.png','전체 도면'],['small_room_2dmap.png','작은방 도면'],['big_room_image.jpg','큰방 사진'],['small_room_image.jpg','작은방 사진']].map(([file,title])=><button key={file} className={referenceTab===file?'active':''} onClick={()=>setReferenceTab(file)}>{title}</button>)}<a href="/refs/equipment_list.pdf" target="_blank" rel="noreferrer">장비 PDF ↗</a></div><img src={`/refs/${referenceTab}`} alt="선택한 실험실 참고 자료"/><p>전체 도면의 큰방·작은방을 빈 공간으로 구성했습니다. 작은방 도면은 전체 도면에 맞춰 90° 회전해 반영했으며 연결문은 닫힌 모습으로 표시되며 탐색 중 통과할 수 있습니다. 자료 간 치수 합계 차이(약 9cm)는 단차로 반영한 개략 모델입니다. 장비 높이·세부 구조는 추정이므로 실제 설치 전 확인해 주세요.</p></>:<div className="help-content"><ol><li><strong>장비를 고르거나 직접 만들기</strong><p>왼쪽 목록에서 장비를 선택하세요. 직접 만들기에서 이름, 가로, 세로, 높이를 입력할 수도 있습니다.</p></li><li><strong>바닥을 클릭해 설치</strong><p>미리보기 블록을 원하는 곳에 놓으세요. 빨간 블록은 다른 장비와 겹치거나 공간을 벗어난 상태입니다. R 키로 회전할 수 있습니다.</p></li><li><strong>2D와 3D로 확인</strong><p>2D에서는 빈 곳을 끌면 도면이 이동하고 휠로 확대·축소합니다. 이름은 기본적으로 숨겨지고 장비에 마우스를 올리면 자세한 정보가 표시됩니다. 3D에서는 문을 통과해 두 방을 탐색할 수 있습니다. 3D 전체 보기에서 좌·우클릭을 누른 채 WASD로 이동하거나 방향키만으로 이동할 수 있습니다. 좌클릭 드래그는 카메라를 이동하고 우클릭 드래그는 제자리에서 시선을 바꾸며, 휠은 시선 방향으로 전진·후진합니다. Shift+드래그 또는 가운데 버튼은 화면을 평행 이동하고, 우클릭+Q/E는 위아래로 이동합니다. 내부 탐색에서는 WASD·방향키·화면 화살표로 이동하고 우클릭 드래그로 시선을 바꿉니다. 좌클릭·가운데 버튼 드래그와 휠 이동은 꺼져 있습니다. 관전·이동·내부 탐색 및 방별 시점과 2D 확대·이동 상태를 따로 기억합니다. 초기화는 현재 화면에만 적용됩니다. 블록은 클릭해서 선택하거나 더블클릭해 수정합니다. 전체 보기의 이동 모드에서는 장비를 직접 끌어서 배치하고, 우클릭 메뉴로 이동·회전·복제·색상·삭제를 실행할 수 있습니다. 지도 아래 설정에서 이동 속도와 칸 크기를 조절합니다. 설치한 장비를 선택하면 속성 맨 위에서 박스 색상을 즉시 변경할 수 있습니다.</p></li><li><strong>배치를 보관하기</strong><p>이 브라우저에 자동으로 저장됩니다. 배치 저장으로 JSON 파일을 내려받고, 불러오기로 복원할 수 있습니다. 불러오기는 현재 배치를 교체하며 실행 취소가 가능합니다. 도면 PNG로 이미지를 저장할 수 있습니다.</p></li></ol><p className="help-note">실물 모양을 전체 또는 장비별로 켜고 끌 수 있습니다. 실물 모양을 끄면 불투명 블록으로 표시되며, 이름표는 선택하거나 마우스를 올리면 거리에 관계없이 같은 화면 크기로 표시됩니다. 반투명 박스 토글로 실물 모델의 크기 박스를 켜고 끌 수 있고, 2D에서도 반투명 바닥 면적이 표시됩니다. 점선은 칸 단위 점유 면적입니다. 작업대 위에는 바닥 높이를 작업대 높이로 설정해 장비를 놓으세요.</p></div>}</section></div>}
+    {(reference||help)&&<div className="modal-backdrop" onClick={()=>{setReference(false);setHelp(false);}}><section className={`modal ${reference?'reference-modal':''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><h2 id="modal-title">{reference?'실험실 원본 도면':'공간 설계 사용 안내'}</h2><button className="icon-button" aria-label="닫기" autoFocus onClick={()=>{setReference(false);setHelp(false);}}><X size={20}/></button></div>{reference?<><div className="reference-tabs">{[['full_map.png','전체 도면'],['small_room_2dmap.png','작은방 도면'],['big_room_image.jpg','큰방 사진'],['small_room_image.jpg','작은방 사진']].map(([file,title])=><button key={file} className={referenceTab===file?'active':''} onClick={()=>setReferenceTab(file)}>{title}</button>)}<a href="/refs/equipment_list.pdf" target="_blank" rel="noreferrer">장비 PDF ↗</a></div><img src={`/refs/${referenceTab}`} alt="선택한 실험실 참고 자료"/><p>전체 도면의 큰방·작은방을 빈 공간으로 구성했습니다. 작은방 도면은 전체 도면에 맞춰 90° 회전해 반영했으며 연결문은 닫힌 모습으로 표시되며 탐색 중 통과할 수 있습니다. 자료 간 치수 합계 차이(약 9cm)는 단차로 반영한 개략 모델입니다. 장비 높이·세부 구조는 추정이므로 실제 설치 전 확인해 주세요.</p></>:<div className="help-content"><ol><li><strong>장비를 고르거나 직접 만들기</strong><p>왼쪽 목록에서 장비를 선택하세요. 직접 만들기에서 이름, 가로, 세로, 높이를 입력할 수도 있습니다.</p></li><li><strong>바닥을 클릭해 설치</strong><p>미리보기 블록을 원하는 곳에 놓으세요. 빨간 블록은 다른 장비와 겹치거나 공간을 벗어난 상태입니다. R 키로 회전할 수 있습니다.</p></li><li><strong>2D와 3D로 확인</strong><p>2D에서는 빈 곳을 끌면 도면이 이동하고 휠로 확대·축소합니다. 이름은 기본적으로 숨겨지고 장비에 마우스를 올리면 자세한 정보가 표시됩니다. 3D에서는 문을 통과해 두 방을 탐색할 수 있습니다. 3D 전체 보기에서 좌·우클릭을 누른 채 WASD로 이동하거나 방향키만으로 이동할 수 있습니다. 좌클릭 드래그는 카메라를 이동하고 우클릭 드래그는 제자리에서 시선을 바꾸며, 휠은 시선 방향으로 전진·후진합니다. Shift+드래그 또는 가운데 버튼은 화면을 평행 이동하고, 우클릭+Q/E는 위아래로 이동합니다. 내부 탐색에서는 WASD·방향키·화면 화살표로 이동하고 우클릭 드래그로 시선을 바꿉니다. 좌클릭·가운데 버튼 드래그와 휠 이동은 꺼져 있습니다. 관전·이동·내부 탐색 및 방별 시점과 2D 확대·이동 상태를 따로 기억합니다. 초기화는 현재 화면에만 적용됩니다. 블록은 클릭해서 선택하거나 더블클릭해 수정합니다. 전체 보기의 이동 모드에서는 장비를 직접 끌어서 배치하고, 우클릭 메뉴로 이동·회전·복제·색상·삭제를 실행할 수 있습니다. 지도 아래 설정에서 이동 속도와 칸 크기를 조절합니다. 설치한 장비를 선택하면 속성 맨 위에서 박스 색상을 즉시 변경할 수 있습니다.</p></li><li><strong>배치를 보관하기</strong><p>변경 사항은 이 브라우저에 자동으로 저장됩니다. 상단 공용 저장을 누르면 같은 사이트의 모든 접속자가 배치를 공유합니다. 공용 배치 관리에서 연결 상태와 최신 배치를 확인할 수 있습니다. 배치 저장으로 JSON 파일을 내려받고, 불러오기로 복원할 수 있습니다. 불러오기는 현재 배치를 교체하며 실행 취소가 가능합니다. 도면 PNG로 이미지를 저장할 수 있습니다.</p></li></ol><p className="help-note">실물 모양을 전체 또는 장비별로 켜고 끌 수 있습니다. 실물 모양을 끄면 불투명 블록으로 표시되며, 이름표는 선택하거나 마우스를 올리면 거리에 관계없이 같은 화면 크기로 표시됩니다. 반투명 박스 토글로 실물 모델의 크기 박스를 켜고 끌 수 있고, 2D에서도 반투명 바닥 면적이 표시됩니다. 점선은 칸 단위 점유 면적입니다. 작업대 위에는 바닥 높이를 작업대 높이로 설정해 장비를 놓으세요.</p></div>}</section></div>}
     {placedOpen&&<div className="modal-backdrop" onClick={()=>setPlacedOpen(false)}><section className="modal installed-modal" role="dialog" aria-modal="true" aria-label="설치된 블록 목록" onClick={e=>e.stopPropagation()}><div className="modal-heading"><h2>설치된 블록 목록 · {assets.length}</h2><button className="icon-button" aria-label="목록 닫기" autoFocus onClick={()=>setPlacedOpen(false)}><X size={18}/></button></div>        <div className="placed-section"><div className="placed-heading"><h3><Layers2 size={15}/>설치된 블록</h3><span>{assets.length}</span></div>{assets.length===0?<div className="placed-empty">아직 설치된 블록이 없습니다.<br/>위의 장비를 선택해 배치해 보세요.</div>:<div className="placed-list">{assets.map(a=><div key={a.id} className={`placed-row ${selectedId===a.id?'active':''}`}><button className="placed-select" onClick={()=>{selectAsset(a.id);setPlacedOpen(false);}}><span style={{background:a.color}}/>{a.name}<ChevronRight size={12}/></button><button className="icon-button placed-edit" aria-label={`${a.name} 수정`} title="블록 수정" onClick={()=>{editAsset(a.id);setPlacedOpen(false);}}><Pencil size={13}/></button></div>)}</div>}</div></section></div>}
     {context&&<div className="asset-context-menu" role="menu" aria-label="블록 메뉴" style={{left:context.x,top:context.y}} onContextMenu={e=>e.preventDefault()}><strong>{selected?.name??'실험실'}</strong>{selected?<>
       <button role="menuitem" onClick={()=>{startPlacing({...selected});setContext(null);}}><Move size={15}/>이동</button>

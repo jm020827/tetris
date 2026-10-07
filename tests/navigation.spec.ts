@@ -45,8 +45,8 @@ test('연결벽의 각 방 면과 문 위 벽이 시선에 맞게 하나씩 보�
   await page.goto('/');await page.getByRole('button',{name:'내부 탐색',exact:true}).click();await expect(page.locator('canvas')).toHaveAttribute('data-camera-position',/^3\.3000/);
   // Raycast the actual rendered scene, including face culling, rather than duplicating wall formulas.
   const hits=await page.evaluate(async()=>{
-    const { _roots }=await import('/node_modules/.vite/deps/@react-three_fiber.js');
-    const THREE=await import('/node_modules/.vite/deps/three.js');
+    const { _roots }=await import('/tests/scene-helpers.ts');
+    const THREE=await import('/tests/scene-helpers.ts');
     const scene=_roots.get(document.querySelector('canvas')).store.getState().scene;scene.updateMatrixWorld(true);
     const ray=new THREE.Raycaster();ray.camera=_roots.get(document.querySelector('canvas')).store.getState().camera;ray.layers.enableAll();
     return [[6,1.4,3.2,1],[8,1.4,3.2,-1],[6,2.6,4.57,1],[8,2.6,4.57,-1],[6,1.4,4.8,1]].map(([x,y,z,dx])=>{ray.set(new THREE.Vector3(x,y,z),new THREE.Vector3(dx,0,0));const hit=ray.intersectObjects(scene.children,true).find(h=>h.object.isMesh);return{name:hit?.object.name,x:hit?.point.x};});
@@ -57,7 +57,7 @@ test('연결벽의 각 방 면과 문 위 벽이 시선에 맞게 하나씩 보�
 
 test('실물 모델에는 항상 반투명 박스가 있고 실물을 끄면 불투명 블록이다',async({page})=>{
   await page.goto('/');await page.getByRole('button',{name:'FT-IR 설치',exact:true}).click();await page.getByRole('button',{name:'이 위치에 설치',exact:true}).click();await page.getByRole('button',{name:'선택 해제',exact:true}).click();
-  const inspect=()=>page.evaluate(async()=>{const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');const scene=_roots.get(document.querySelector('canvas')).store.getState().scene;let labels=0;const envelopes:{size:number[];opacity:number[];transparent:boolean[]}[]=[];scene.traverse(o=>{if(o.name.startsWith('asset-'))o.traverse(n=>{if(n.isSprite)labels++;});if(o.name.startsWith('block-envelope-'))envelopes.push({size:[o.geometry.parameters.width,o.geometry.parameters.height,o.geometry.parameters.depth],opacity:o.material.map(m=>m.opacity),transparent:o.material.map(m=>m.transparent)});});return{labels,envelopes};});
+  const inspect=()=>page.evaluate(async()=>{const {_roots}=await import('/tests/scene-helpers.ts');const scene=_roots.get(document.querySelector('canvas')).store.getState().scene;let labels=0;const envelopes:{size:number[];opacity:number[];transparent:boolean[]}[]=[];scene.traverse(o=>{if(o.name.startsWith('asset-'))o.traverse(n=>{if(n.isSprite)labels++;});if(o.name.startsWith('block-envelope-'))envelopes.push({size:[o.geometry.parameters.width,o.geometry.parameters.height,o.geometry.parameters.depth],opacity:o.material.map(m=>m.opacity),transparent:o.material.map(m=>m.transparent)});});return{labels,envelopes};});
   await expect.poll(async()=>(await inspect()).labels).toBe(0);const initial=(await inspect()).envelopes;expect(initial).toHaveLength(1);expect(initial[0].opacity.every(n=>n>0&&n<.5)).toBe(true);expect(initial[0].transparent.every(Boolean)).toBe(true);
   await page.getByLabel('전체 실물 모양',{exact:true}).uncheck();await expect.poll(async()=>(await inspect()).envelopes.length).toBe(1);const block=(await inspect()).envelopes[0];block.size.forEach((n,i)=>expect(n).toBeCloseTo([1,.8,.646][i],6));expect(block.opacity.every(n=>n===1)).toBe(true);expect(block.transparent.every(v=>!v)).toBe(true);
   await page.getByLabel('전체 실물 모양',{exact:true}).check();await page.getByRole('button',{name:/설치 목록/}).click();await page.getByRole('button',{name:'FT-IR 수정',exact:true}).click();await page.getByRole('button',{name:'이동',exact:true}).click();

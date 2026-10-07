@@ -1,5 +1,5 @@
-import { COLORS, MODEL_KEYS, PRESETS, type ModelKey, type Preset } from './catalog';
-import { ROOM_HEIGHT, ROOMS, roomAt, roomContaining, type RoomId } from './floorPlan';
+import { COLORS, MODEL_KEYS, PRESETS, type ModelKey, type Preset } from './catalog.ts';
+import { ROOM_HEIGHT, ROOMS, roomAt, roomContaining, type RoomId } from './floorPlan.ts';
 export { COLORS, PRESETS, ROOM_HEIGHT };
 export type { Preset };
 export type Asset = {

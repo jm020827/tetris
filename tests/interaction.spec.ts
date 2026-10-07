@@ -9,7 +9,7 @@ async function setup(page:Page,view='2d'){
 }
 const world=(page:Page,x:number,z:number)=>page.locator('#floor-plan').evaluate((node,{x,z})=>{const svg=node as SVGSVGElement,p=svg.createSVGPoint();p.x=x;p.y=z;const q=p.matrixTransform(svg.getScreenCTM()!);return{x:q.x,y:q.y};},{x,z});
 const pose=(page:Page)=>page.locator('canvas').evaluate(c=>({position:c.dataset.cameraPosition!.split(',').map(Number),rotation:c.dataset.cameraRotation}));
-async function screen3d(page:Page){return page.evaluate(async()=>{const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');const T=await import('/node_modules/.vite/deps/three.js');const canvas=document.querySelector('canvas')!,state=_roots.get(canvas).store.getState(),r=canvas.getBoundingClientRect(),p=new T.Vector3(2.4,.8,3.6).project(state.camera);return{x:r.x+(p.x+1)/2*r.width,y:r.y+(-p.y+1)/2*r.height};});}
+async function screen3d(page:Page){return page.evaluate(async()=>{const {_roots}=await import('/tests/scene-helpers.ts');const T=await import('/tests/scene-helpers.ts');const canvas=document.querySelector('canvas')!,state=_roots.get(canvas).store.getState(),r=canvas.getBoundingClientRect(),p=new T.Vector3(2.4,.8,3.6).project(state.camera);return{x:r.x+(p.x+1)/2*r.width,y:r.y+(-p.y+1)/2*r.height};});}
 
 test('2D 우클릭으로 이동·회전·색상·삭제하고 실행 취소한다',async({page})=>{
   await setup(page);const asset=page.getByRole('button',{name:'테스트 장비 선택',exact:true});await asset.click({button:'right'});
@@ -57,7 +57,7 @@ test('속도 조절이 카메라 이동에 반영되고 새로고침 후에도 �
 });
 
 test('일반 3D 화면에도 문 위 벽이 양옆 벽과 천장까지 이어진다',async({page})=>{
-  await setup(page,'3d');const lintels=await page.evaluate(async()=>{const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');const T=await import('/node_modules/.vite/deps/three.js');const state=_roots.get(document.querySelector('canvas')).store.getState();state.scene.updateMatrixWorld(true);return ['connecting-lintel','small-entry-lintel','air-shower-lintel'].map(name=>{const o=state.scene.getObjectByName(name);if(!o)return{name,missing:true};const b=new T.Box3().setFromObject(o);return{name,min:b.min.toArray(),max:b.max.toArray()};});});
+  await setup(page,'3d');const lintels=await page.evaluate(async()=>{const {_roots}=await import('/tests/scene-helpers.ts');const T=await import('/tests/scene-helpers.ts');const state=_roots.get(document.querySelector('canvas')).store.getState();state.scene.updateMatrixWorld(true);return ['connecting-lintel','small-entry-lintel','air-shower-lintel'].map(name=>{const o=state.scene.getObjectByName(name);if(!o)return{name,missing:true};const b=new T.Box3().setFromObject(o);return{name,min:b.min.toArray(),max:b.max.toArray()};});});
   for(const l of lintels){expect(l.missing,l.name).toBeUndefined();expect(l.min![1]).toBeCloseTo(2.2);expect(l.max![1]).toBeCloseTo(2.7);}
 });
 

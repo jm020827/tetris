@@ -3,7 +3,7 @@ const sample={id:'equipment-color',name:'FT-IR',width:100,depth:64.6,height:80,m
 const assets=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('labspace.layout.v2')??'[]'));
 async function setup(page:Page){await page.addInitScript(a=>{if(!localStorage.getItem('labspace.layout.v2'))localStorage.setItem('labspace.layout.v2',JSON.stringify([a]));},sample);await page.goto('/');await expect(page.locator('canvas')).toHaveAttribute('data-camera-position',/.+/);}
 async function envelope(page:Page){return page.evaluate(async()=>{
-  const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');const {scene}=_roots.get(document.querySelector('canvas')).store.getState();const box=scene.getObjectByName('block-envelope-equipment-color');if(!box)return null;
+  const {_roots}=await import('/tests/scene-helpers.ts');const {scene}=_roots.get(document.querySelector('canvas')).store.getState();const box=scene.getObjectByName('block-envelope-equipment-color');if(!box)return null;
   const m=box.material[0];return{opacity:m.opacity,color:m.color.getHexString(),fill:m.map?Array.from(m.map.image.getContext('2d').getImageData(0,0,1,1).data):null};
 });}
 
@@ -34,7 +34,7 @@ test('설치 장비 색상은 즉시 저장되고 다른 수정 중인 값·위�
 
 test('에어샤워 이름은 떠 있는 이름표 대신 바닥에 표시한다',async({page})=>{
   await page.goto('/');await expect(page.locator('canvas')).toHaveAttribute('data-camera-position',/.+/);
-  const inspect=()=>page.evaluate(async()=>{const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');const T=await import('/node_modules/.vite/deps/three.js');const {scene}=_roots.get(document.querySelector('canvas')).store.getState();scene.updateMatrixWorld(true);const booth=scene.getObjectByName('air-shower');let sprites=0;booth.traverse(o=>{if(o.isSprite)sprites++;});const floor=scene.getObjectByName('floor-label-에어샤워');return{sprites,position:floor?.getWorldPosition(new T.Vector3()).toArray(),normal:floor?new T.Vector3(0,0,1).transformDirection(floor.matrixWorld).toArray():null};});
+  const inspect=()=>page.evaluate(async()=>{const {_roots}=await import('/tests/scene-helpers.ts');const T=await import('/tests/scene-helpers.ts');const {scene}=_roots.get(document.querySelector('canvas')).store.getState();scene.updateMatrixWorld(true);const booth=scene.getObjectByName('air-shower');let sprites=0;booth.traverse(o=>{if(o.isSprite)sprites++;});const floor=scene.getObjectByName('floor-label-에어샤워');return{sprites,position:floor?.getWorldPosition(new T.Vector3()).toArray(),normal:floor?new T.Vector3(0,0,1).transformDirection(floor.matrixWorld).toArray():null};});
   const result=await inspect();expect(result.sprites).toBe(0);expect(result.position![1]).toBeCloseTo(.025);expect(result.normal![1]).toBeCloseTo(1);expect(result.position![0]).toBeGreaterThan(7.66);
   await page.getByRole('button',{name:'이름 표시',exact:true}).click();expect((await inspect()).position).toBeUndefined();
 });

@@ -47,11 +47,11 @@ test('내부 탐색에서는 좌클릭·휠클릭·Shift 드래그 이동을 막
 const sample={id:'label-test',name:'장비 이름 PR asher',width:150,depth:30,height:180,modelKey:'asher',showModel:true,color:'#548fcd',x:330,z:400,elevation:0,rotation:0,gridSize:20};
 async function pointAtAsset(page:Page,far:boolean){
   const point=await page.evaluate(async far=>{
-    const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');const T=await import('/node_modules/.vite/deps/three.js');const canvas=document.querySelector('canvas'),{camera}=_roots.get(canvas).store.getState();camera.position.set(3.3,far?32:5,far?30:8);camera.lookAt(3.3,.9,4);camera.updateMatrixWorld(true);const p=new T.Vector3(3.3,.9,4).project(camera),r=canvas.getBoundingClientRect();return{x:r.x+(p.x+1)/2*r.width,y:r.y+(1-p.y)/2*r.height};
+    const {_roots}=await import('/tests/scene-helpers.ts');const T=await import('/tests/scene-helpers.ts');const canvas=document.querySelector('canvas'),{camera}=_roots.get(canvas).store.getState();camera.position.set(3.3,far?32:5,far?30:8);camera.lookAt(3.3,.9,4);camera.updateMatrixWorld(true);const p=new T.Vector3(3.3,.9,4).project(camera),r=canvas.getBoundingClientRect();return{x:r.x+(p.x+1)/2*r.width,y:r.y+(1-p.y)/2*r.height};
   },far);await page.mouse.move(point.x,point.y);
 }
 async function labelSize(page:Page){return page.evaluate(async()=>{
-  const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');const T=await import('/node_modules/.vite/deps/three.js');const canvas=document.querySelector('canvas'),{scene,camera}=_roots.get(canvas).store.getState();const label=scene.getObjectByName('asset-label-test')?.getObjectByName('equipment-label');if(!label)return null;
+  const {_roots}=await import('/tests/scene-helpers.ts');const T=await import('/tests/scene-helpers.ts');const canvas=document.querySelector('canvas'),{scene,camera}=_roots.get(canvas).store.getState();const label=scene.getObjectByName('asset-label-test')?.getObjectByName('equipment-label');if(!label)return null;
   const p=label.getWorldPosition(new T.Vector3()).applyMatrix4(camera.matrixWorldInverse),scale=label.getWorldScale(new T.Vector3()),px=camera.projectionMatrix.elements[5]*canvas.clientHeight/(-p.z*2);return{width:scale.x*px,height:scale.y*px,aspect:label.material.map.image.width/label.material.map.image.height};
 });}
 
@@ -67,7 +67,7 @@ test('호버 이름표는 가까이와 멀리에서 같은 화면 크기이며 �
 
 test('블록의 각 면에 글꼴 비율을 유지하고 실물에는 선택하지 않아도 반투명 박스를 씌운다',async({page})=>{
   await page.addInitScript(a=>localStorage.setItem('labspace.layout.v2',JSON.stringify([a])),sample);await page.goto('/');await expect(page.locator('canvas')).toHaveAttribute('data-camera-position',/.+/);
-  const materials=()=>page.evaluate(async()=>{const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');const {scene}=_roots.get(document.querySelector('canvas')).store.getState();const box=scene.getObjectByName('block-envelope-label-test');return box.material.map(m=>({opacity:m.opacity,transparent:m.transparent,depthWrite:m.depthWrite,map:m.map?{width:m.map.image.width,height:m.map.image.height,...m.map.userData}:null}));});
+  const materials=()=>page.evaluate(async()=>{const {_roots}=await import('/tests/scene-helpers.ts');const {scene}=_roots.get(document.querySelector('canvas')).store.getState();const box=scene.getObjectByName('block-envelope-label-test');return box.material.map(m=>({opacity:m.opacity,transparent:m.transparent,depthWrite:m.depthWrite,map:m.map?{width:m.map.image.width,height:m.map.image.height,...m.map.userData}:null}));});
   expect((await materials()).every(m=>m.transparent&&m.opacity>0&&m.opacity<.3&&!m.depthWrite)).toBe(true);
   await page.getByLabel('전체 실물 모양',{exact:true}).uncheck();await expect.poll(async()=>(await materials()).every(m=>m.map)).toBe(true);
   const faces=await materials();for(const m of faces){expect(m.opacity).toBe(1);expect(m.transparent).toBe(false);expect(m.depthWrite).toBe(true);expect((m.map.width/m.map.faceWidth)/(m.map.height/m.map.faceHeight)).toBeCloseTo(1,2);expect(m.map.lines.join('')).toBe(sample.name);}
@@ -79,7 +79,7 @@ test('블록의 각 면에 글꼴 비율을 유지하고 실물에는 선택하�
 
 test('부스 옆 바깥 출입문은 벽으로 막고 작은방 방향 부스 문만 남긴다',async({page})=>{
   await page.goto('/');await expect(page.locator('canvas')).toHaveAttribute('data-camera-position',/.+/);
-  const result=await page.evaluate(async()=>{const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');const T=await import('/node_modules/.vite/deps/three.js');const {scene,camera}=_roots.get(document.querySelector('canvas')).store.getState();scene.updateMatrixWorld(true);const ray=new T.Raycaster(new T.Vector3(8.5,1.4,8.3),new T.Vector3(-1,0,0));ray.camera=camera;ray.layers.enableAll();const hit=ray.intersectObjects(scene.children,true).find(h=>h.object.isMesh);const box=new T.Box3().setFromObject(hit.object);return{wallX:hit.point.x,wallTop:box.max.y,oldDoor:!!scene.getObjectByName('changing-entry-lintel'),smallDoor:!!scene.getObjectByName('air-shower-door')};});
+  const result=await page.evaluate(async()=>{const {_roots}=await import('/tests/scene-helpers.ts');const T=await import('/tests/scene-helpers.ts');const {scene,camera}=_roots.get(document.querySelector('canvas')).store.getState();scene.updateMatrixWorld(true);const ray=new T.Raycaster(new T.Vector3(8.5,1.4,8.3),new T.Vector3(-1,0,0));ray.camera=camera;ray.layers.enableAll();const hit=ray.intersectObjects(scene.children,true).find(h=>h.object.isMesh);const box=new T.Box3().setFromObject(hit.object);return{wallX:hit.point.x,wallTop:box.max.y,oldDoor:!!scene.getObjectByName('changing-entry-lintel'),smallDoor:!!scene.getObjectByName('air-shower-door')};});
   expect(result).toMatchObject({oldDoor:false,smallDoor:true});expect(result.wallX).toBeCloseTo(8.035,3);expect(result.wallTop).toBeCloseTo(2.7);
   await click(page,'2D 도면');await expect(page.locator('[data-door="changing-entry"]')).toHaveCount(0);await expect(page.locator('[data-air-shower-door="small"]')).toBeVisible();await expect(page.locator('[data-door="small-entry"]')).toBeVisible();
 });
@@ -87,8 +87,8 @@ test('부스 옆 바깥 출입문은 벽으로 막고 작은방 방향 부스 �
 test('에어샤워 바깥쪽 벽은 양옆 벽과 겹치지 않고 천장까지 이어진다',async({page})=>{
   await page.goto('/');await expect(page.locator('canvas')).toHaveAttribute('data-camera-position',/.+/);
   const result=await page.evaluate(async()=>{
-    const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');
-    const T=await import('/node_modules/.vite/deps/three.js');
+    const {_roots}=await import('/tests/scene-helpers.ts');
+    const T=await import('/tests/scene-helpers.ts');
     const {scene,camera}=_roots.get(document.querySelector('canvas')).store.getState();scene.updateMatrixWorld(true);
     const wall=scene.getObjectByName('air-shower-exterior-wall'),box=new T.Box3().setFromObject(wall);
     const hits=[];const ray=new T.Raycaster();ray.camera=camera;ray.layers.enableAll();

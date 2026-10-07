@@ -35,7 +35,7 @@ test('1cm 격자로 설치·이동한 배치를 저장하고 JSON으로 복원�
 test('에어샤워 문은 작은방을 향하고 문 앞 벽에 가리지 않으며 통과 가능하다',async({page})=>{
   await page.goto('/');await expect(page.locator('canvas')).toHaveAttribute('data-camera-position',/.+/);
   const door=await page.evaluate(async()=>{
-    const {_roots}=await import('/node_modules/.vite/deps/@react-three_fiber.js');const T=await import('/node_modules/.vite/deps/three.js');const {scene,camera}=_roots.get(document.querySelector('canvas')).store.getState();scene.updateMatrixWorld(true);
+    const {_roots}=await import('/tests/scene-helpers.ts');const T=await import('/tests/scene-helpers.ts');const {scene,camera}=_roots.get(document.querySelector('canvas')).store.getState();scene.updateMatrixWorld(true);
     const d=scene.getObjectByName('air-shower-door'),direction=new T.Vector3(0,0,1).transformDirection(d.matrixWorld),ray=new T.Raycaster();ray.camera=camera;ray.layers.enableAll();ray.set(new T.Vector3(8.2,1.4,6.9),new T.Vector3(-1,0,0));const h=ray.intersectObjects(scene.children,true).find(h=>h.object.isMesh);let o=h.object;while(o&&o!==d)o=o.parent;return{direction:direction.toArray(),doorFirst:o===d,x:h.point.x};
   });expect(door.direction[0]).toBeCloseTo(1);expect(door.direction[2]).toBeCloseTo(0);expect(door.doorFirst).toBe(true);expect(door.x).toBeCloseTo(7.681,2);
   for(let x=720;x<=810;x+=5)expect(clearOfWalls(x,690),`x=${x}`).toBe(true);expect(clearOfWalls(721,615)).toBe(false);
