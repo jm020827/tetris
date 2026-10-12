@@ -13,14 +13,14 @@ const Map3D = lazy(() => import('./Map3D'));
 type History = { assets: Asset[]; past: Asset[][]; future: Asset[][] };
 type Draft = {name:string; width:number; depth:number; height:number; color:string};
 
-function loadLayout(): {assets:Asset[];error:string;notice?:string} {
+function loadLayout(): {assets:Asset[];error:string;notice?:string;hasSavedLayout:boolean} {
   try {
     const value=localStorage.getItem(STORAGE_KEY),legacy=localStorage.getItem(LEGACY_STORAGE_KEY);
     const original=value?validateImport(JSON.parse(value)):legacy?migrateLegacy(JSON.parse(legacy)):[];
     const revised=reviseCatalogDimensions(original);
-    if(revised.changed){try{if(!localStorage.getItem('labspace.layout.before-footprint-restore'))localStorage.setItem('labspace.layout.before-footprint-restore',JSON.stringify(original));}catch{return {assets:original,error:'치수 보정 전 백업을 저장하지 못해 기존 배치를 유지했습니다.'};}}
-    return {assets:revised.assets,error:'',notice:revised.changed||revised.pending.length?`장비 ${revised.changed}개의 원본 가로·세로와 사진 추정 높이를 반영했습니다.${revised.moved.length?' 복원한 크기에 맞춰 '+revised.moved.join(', ')+'를 가까운 빈 위치로 옮겼습니다.':''}${revised.pending.length?' 복원할 공간이 부족한 '+revised.pending.join(', ')+'는 속성에서 제원을 확인해 주세요.':''}`:''};
-  } catch {return {assets:[],error:'저장된 배치를 읽을 수 없습니다. 기존 데이터는 보존했습니다. JSON 파일로 복원할 수 있습니다.'};}
+    if(revised.changed){try{if(!localStorage.getItem('labspace.layout.before-footprint-restore'))localStorage.setItem('labspace.layout.before-footprint-restore',JSON.stringify(original));}catch{return {assets:original,error:'치수 보정 전 백업을 저장하지 못해 기존 배치를 유지했습니다.',hasSavedLayout:true};}}
+    return {assets:revised.assets,error:'',hasSavedLayout:value!==null||legacy!==null,notice:revised.changed||revised.pending.length?`장비 ${revised.changed}개의 원본 가로·세로와 사진 추정 높이를 반영했습니다.${revised.moved.length?' 복원한 크기에 맞춰 '+revised.moved.join(', ')+'를 가까운 빈 위치로 옮겼습니다.':''}${revised.pending.length?' 복원할 공간이 부족한 '+revised.pending.join(', ')+'는 속성에서 제원을 확인해 주세요.':''}`:''};
+  } catch {return {assets:[],error:'저장된 배치를 읽을 수 없습니다. 기존 데이터는 보존했습니다. JSON 파일로 복원할 수 있습니다.',hasSavedLayout:true};}
 }
 function loadSettings(){
   try{const s=JSON.parse(localStorage.getItem('labspace.settings.v2')??'{}');return {gridSize:GRID_STEPS.includes(s.gridSize)?Number(s.gridSize):DEFAULT_GRID,lights:{big:s.lights?.big!==false,small:s.lights?.small!==false},showModels:s.showModels!==false,showBounds:s.showBounds!==false,moveSpeed:typeof s.moveSpeed==='number'?Math.max(.25,Math.min(4,s.moveSpeed)):1,bigLightColor:s.bigLightColor==='white'?'white' as const:'yellow' as const};}
@@ -114,8 +114,8 @@ export default function App(){
     const trap=(e:KeyboardEvent)=>{
       if(e.key!=='Tab')return;
       const modal=document.querySelector('[role="dialog"]');
-      const nodes=modal?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),[tabindex="0"]');
-      if(!nodes?.length)return;
+      const nodes=Array.from(modal?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),summary,[tabindex="0"]')??[]).filter(node=>node.getClientRects().length>0&&(!node.closest('details:not([open])')||node.tagName==='SUMMARY'));
+      if(!nodes.length)return;
       const first=nodes[0],last=nodes[nodes.length-1];
       if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
       else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
@@ -234,7 +234,7 @@ export default function App(){
             <button className="icon-button" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소" disabled={!history.past.length} onClick={undo}><Undo2 size={16}/></button><button className="icon-button" title="다시 실행 (Ctrl+Shift+Z)" aria-label="다시 실행" disabled={!history.future.length} onClick={redo}><Redo2 size={16}/></button>
             <button className="button quiet installed-toggle" onClick={()=>setPlacedOpen(true)}><Layers2 size={14}/>설치 목록 <b>{assets.length}</b></button>
             <div className="file-actions" role="group" aria-label="파일 및 도움말">
-              <SharedLayoutControls layout={sharedLayout} busy={!!ghost||hasEdits||!!context||(!!initial.error&&assets===initial.assets)} open={sharedOpen} onOpen={setSharedOpen} onLoad={applySharedLayout} onNotify={notify}/>
+              <SharedLayoutControls layout={sharedLayout} hasSavedLayout={initial.hasSavedLayout} busy={!!ghost||hasEdits||!!context||(!!initial.error&&assets===initial.assets)} open={sharedOpen} onOpen={setSharedOpen} onLoad={applySharedLayout} onNotify={notify}/>
               <button className="icon-button" aria-label="불러오기" title="배치 불러오기" onClick={()=>fileRef.current?.click()}><Upload size={16}/></button><button className="icon-button" aria-label="배치 저장" title="배치 저장" onClick={exportLayout}><Download size={16}/></button><button className="icon-button" aria-label="도면 PNG" title="도면 PNG 저장" onClick={exportPng} disabled={exporting}><Image size={16}/></button>
               <button className="icon-button" aria-label="원본 도면" title={`원본 도면 · ${FLOOR_AREA.toFixed(1)}m² · 천장 ${ROOM_HEIGHT}cm`} onClick={()=>setReference(true)}><Ruler size={16}/></button><button className="icon-button" title="사용 안내" aria-label="사용 안내" onClick={()=>setHelp(true)}><CircleHelp size={16}/></button>
             </div>
